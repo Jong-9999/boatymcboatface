@@ -107,6 +107,9 @@ void printReport() {
   sensors_event_t orientationData;
   bno.getEvent(&orientationData, Adafruit_BNO055::VECTOR_EULER);
   float heading = orientationData.orientation.x;   // deg, 0 = magnetic North
+  // Board faces the opposite direction to how it's mounted, so rotate the
+  // compass reading by 180 degrees (wrap back into 0..360).
+  heading = fmod(heading + 180.0, 360.0);
   float roll    = orientationData.orientation.y;   // deg, about Y axis
   float pitch   = orientationData.orientation.z;   // deg, about X axis
 
