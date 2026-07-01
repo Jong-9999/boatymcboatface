@@ -47,6 +47,11 @@
     <tr><td>Pitch (X)</td><td><span id="pitch">--</span>&deg;</td></tr>
   </table>
 
+  <h2>Raspberry Pi</h2>
+  <table>
+    <tr><td>Total power</td><td><span id="pw">--</span> W</td></tr>
+  </table>
+
   <h2>GPS</h2>
   <table>
     <tr><td>Fix</td><td id="fix">--</td></tr>
@@ -79,6 +84,8 @@
 
     $("roll").textContent = fmt(m.roll, 1);
     $("pitch").textContent = fmt(m.pitch, 1);
+
+    $("pw").textContent = (m.pw == null) ? "n/a" : fmt(m.pw, 2);
 
     const hasFix = m.fix === 1;
     $("fix").textContent = hasFix ? "yes" : "no fix";

@@ -20,6 +20,7 @@ import argparse
 import asyncio
 import csv
 import os
+import re
 import time
 
 import serial  # pyserial
@@ -35,10 +36,58 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 clients = set()
 latest = None
 
+# Latest total Raspberry Pi board power draw in watts (None if unavailable,
+# e.g. on a Pi without a readable PMIC). Updated by power_loop(), attached to
+# every outgoing reading as the "pw" field.
+pi_power = None
+
+# Matches a PMIC ADC line like:  VDD_CORE_A current(7)=6.83398A
+# capturing the rail name, whether it's amps (A) or volts (V), and the value.
+_ADC_RE = re.compile(r"(\S+?)_(A|V)\s+(?:current|volt)\(\d+\)=?\s*([\d.]+)")
+
+
+async def read_pi_power_once():
+    """Total Pi board power in watts via the Pi 5 PMIC, or None if unreadable.
+
+    `vcgencmd pmic_read_adc` lists each power rail's voltage and current;
+    total board power is the sum of V*I over every rail that reports both.
+    """
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "vcgencmd", "pmic_read_adc",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        out, _ = await proc.communicate()
+    except (FileNotFoundError, PermissionError):
+        return None  # vcgencmd not present (not a Pi / not installed)
+    if proc.returncode != 0 or not out:
+        return None
+
+    volts, amps = {}, {}
+    for line in out.decode(errors="replace").splitlines():
+        m = _ADC_RE.search(line)
+        if not m:
+            continue
+        rail, kind, val = m.group(1), m.group(2), float(m.group(3))
+        (volts if kind == "V" else amps)[rail] = val
+
+    total = sum(volts[r] * amps[r] for r in volts if r in amps)
+    return round(total, 2) if total > 0 else None
+
+
+async def power_loop():
+    """Refresh the Pi power reading once a second in the background."""
+    global pi_power
+    while True:
+        pi_power = await read_pi_power_once()
+        await asyncio.sleep(1)
+
 
 async def broadcast(row):
     """Send a reading to every connected client; drop any that have gone away."""
     global latest
+    row["pw"] = pi_power  # attach the Pi's total power draw (watts, or null)
     latest = row
     dead = []
     for ws in clients:
@@ -117,6 +166,8 @@ async def on_startup(app):
         daemon=True,
     )
     t.start()
+    # Background task that keeps the Pi power reading fresh.
+    app["power_task"] = asyncio.create_task(power_loop())
 
 
 def main():
