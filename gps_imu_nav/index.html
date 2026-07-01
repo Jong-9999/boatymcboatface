@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPS + IMU Live</title>
+<style>
+  body { margin: 0; background: #0e1116; color: #e6edf3;
+         font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; }
+  header { display: flex; align-items: center; gap: 10px;
+           padding: 12px 18px; border-bottom: 1px solid #2a323d; }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  #status { margin-left: auto; font-size: 13px; color: #8b98a5; }
+  #dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+         background: #f85149; margin-right: 6px; vertical-align: middle; }
+  #dot.on { background: #3fb950; }
+  main { max-width: 520px; margin: 0 auto; padding: 18px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+       color: #8b98a5; margin: 20px 0 6px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 5px 0; }
+  td:first-child { color: #8b98a5; }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  a { color: #4aa8ff; }
+  body.stale main { opacity: .45; }
+  footer { color: #8b98a5; font-size: 12px; text-align: center; padding: 16px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>GPS + IMU Live</h1>
+  <div id="status"><span id="dot"></span><span id="statusText">connecting…</span></div>
+</header>
+
+<main>
+  <h2>Magnetometer (µT)</h2>
+  <table>
+    <tr><td>X</td><td id="mx">--</td></tr>
+    <tr><td>Y</td><td id="my">--</td></tr>
+    <tr><td>Z</td><td id="mz">--</td></tr>
+    <tr><td>Heading</td><td><span id="heading">--</span>&deg; from N</td></tr>
+  </table>
+
+  <h2>Attitude</h2>
+  <table>
+    <tr><td>Roll (Y)</td><td><span id="roll">--</span>&deg;</td></tr>
+    <tr><td>Pitch (X)</td><td><span id="pitch">--</span>&deg;</td></tr>
+  </table>
+
+  <h2>GPS</h2>
+  <table>
+    <tr><td>Fix</td><td id="fix">--</td></tr>
+    <tr><td>Latitude</td><td id="lat">--</td></tr>
+    <tr><td>Longitude</td><td id="lon">--</td></tr>
+    <tr><td>Altitude</td><td id="alt">--</td></tr>
+    <tr><td>Satellites</td><td id="sats">--</td></tr>
+    <tr><td>HDOP</td><td id="hdop">--</td></tr>
+    <tr><td></td><td><a id="maplink" href="#" target="_blank" rel="noopener" style="visibility:hidden">open in map ↗</a></td></tr>
+  </table>
+</main>
+
+<footer><span id="age">waiting for data…</span></footer>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  let lastMsg = 0;
+
+  function fmt(v, d) { return (v == null) ? "--" : Number(v).toFixed(d); }
+
+  function render(m) {
+    lastMsg = Date.now();
+    document.body.classList.remove("stale");
+
+    $("mx").textContent = fmt(m.mx, 2);
+    $("my").textContent = fmt(m.my, 2);
+    $("mz").textContent = fmt(m.mz, 2);
+    $("heading").textContent = fmt(m.heading, 1);
+
+    $("roll").textContent = fmt(m.roll, 1);
+    $("pitch").textContent = fmt(m.pitch, 1);
+
+    const hasFix = m.fix === 1;
+    $("fix").textContent = hasFix ? "yes" : "no fix";
+    $("fix").style.color = hasFix ? "#3fb950" : "#f85149";
+    $("lat").textContent = hasFix ? fmt(m.lat, 6) : "--";
+    $("lon").textContent = hasFix ? fmt(m.lon, 6) : "--";
+    $("alt").textContent = hasFix ? fmt(m.alt, 1) + " m" : "--";
+    $("sats").textContent = m.sats;
+    $("hdop").textContent = fmt(m.hdop, 2);
+    const link = $("maplink");
+    if (hasFix) {
+      link.href = "https://www.openstreetmap.org/?mlat=" + m.lat + "&mlon=" + m.lon +
+                  "#map=17/" + m.lat + "/" + m.lon;
+      link.style.visibility = "visible";
+    } else {
+      link.style.visibility = "hidden";
+    }
+  }
+
+  // WebSocket with auto-reconnect
+  let ws;
+  function connect() {
+    ws = new WebSocket("ws://" + location.host + "/ws");
+    ws.onopen  = () => { $("dot").classList.add("on"); $("statusText").textContent = "connected"; };
+    ws.onclose = () => { $("dot").classList.remove("on"); $("statusText").textContent = "disconnected";
+                         setTimeout(connect, 1500); };
+    ws.onerror = () => ws.close();
+    ws.onmessage = ev => { try { render(JSON.parse(ev.data)); } catch (e) {} };
+  }
+  connect();
+
+  // Lightweight stale indicator (once a second, no rendering work)
+  setInterval(() => {
+    if (!lastMsg) return;
+    const dt = (Date.now() - lastMsg) / 1000;
+    $("age").textContent = "updated " + dt.toFixed(0) + "s ago";
+    if (dt > 3) document.body.classList.add("stale");
+  }, 1000);
+})();
+</script>
+</body>
+</html>

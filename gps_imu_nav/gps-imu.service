@@ -1,0 +1,20 @@
+[Unit]
+Description=GPS + BNO055 serial receiver
+After=multi-user.target
+# The receiver retries/re-detects the port on its own, so we don't gate startup
+# on a specific device unit (which would also break if the port is ttyUSB0).
+
+[Service]
+Type=simple
+# Adjust the path if you cloned/copied the project elsewhere.
+WorkingDirectory=/home/pi/gps_imu_nav
+# CSV logging is disabled. To re-enable, append:  --csv /home/pi/gps_imu_nav/logs/flight.csv
+ExecStart=/home/pi/gps_imu_nav/venv/bin/python3 server.py --port /dev/ttyACM0
+# Run as the pi user, which must be in the 'dialout' group for serial access.
+User=pi
+Group=dialout
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
